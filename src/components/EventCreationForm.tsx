@@ -46,6 +46,8 @@ const CATEGORIES = [
   { id: "GAMING", label: "Gaming", color: "var(--purple)" },
   { id: "CULTURAL", label: "Cultural", color: "var(--green)" },
   { id: "WORKSHOP", label: "Workshop", color: "var(--blue)" },
+  { id: "SPORTS", label: "Sports", color: "var(--green)" },
+  { id: "GENERAL", label: "General", color: "var(--cream)" },
 ];
 
 const DIFFICULTIES = ["Beginner", "Intermediate", "Advanced", "Pro"];
@@ -127,8 +129,31 @@ export function EventCreationForm() {
     }
   };
 
+  const validate = (isDraft: boolean): string | null => {
+    if (!form.title?.trim()) return "Mission title is required";
+    if (isDraft) return null; // drafts can be incomplete — only publishing needs the full checklist
+
+    if (!form.event_date) return "Event date & start time is required";
+    if (new Date(form.event_date) < new Date()) return "Event date can't be in the past";
+    if (form.registration_deadline && new Date(form.registration_deadline) > new Date(form.event_date)) {
+      return "Registration deadline must be before the event date";
+    }
+    if (!form.max_seats || form.max_seats < 1) return "Max seats/squads must be at least 1";
+    if (form.is_team_event && (!form.team_size || form.team_size < 2)) {
+      return "Squad size must be at least 2 for a team mission";
+    }
+    return null;
+  };
+
   const handleSubmit = async (isDraft: boolean = false) => {
     if (!user) return router.push("/auth");
+
+    const validationError = validate(isDraft);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setLoading(true);
     setError("");
 
@@ -691,30 +716,30 @@ export function EventCreationForm() {
                     <div className="card" style={{ padding: "32px", background: "var(--cream)", border: "3px dashed black" }}>
                       <h4 className="font-bebas" style={{ fontSize: "1.4rem", marginBottom: "20px" }}>MISSION CHECKLIST</h4>
                       <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "12px", background: "white", padding: "12px 20px", border: "2px solid black", borderRadius: "12px" }}>
-                           <CheckCircle2 size={18} color="var(--green)" />
-                           <span className="font-space">Intel & Briefing Verified</span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "12px", background: "white", padding: "12px 20px", border: "2px solid black", borderRadius: "12px" }}>
-                           <CheckCircle2 size={18} color="var(--green)" />
-                           <span className="font-space">Visual Identity Configured</span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "12px", background: "white", padding: "12px 20px", border: "2px solid black", borderRadius: "12px" }}>
-                           <CheckCircle2 size={18} color="var(--green)" />
-                           <span className="font-space">Squad & Reward Params Set</span>
-                        </div>
+                        {[
+                          { label: "Intel & Briefing Verified", done: !!(form.title?.trim() && form.description?.trim()) },
+                          { label: "Timing Configured", done: !!(form.event_date && (!form.registration_deadline || new Date(form.registration_deadline) <= new Date(form.event_date))) },
+                          { label: "Squad & Reward Params Set", done: !!form.xp_reward && (!form.is_team_event || (form.team_size || 0) >= 2) },
+                        ].map(item => (
+                          <div key={item.label} style={{ display: "flex", alignItems: "center", gap: "12px", background: "white", padding: "12px 20px", border: "2px solid black", borderRadius: "12px" }}>
+                            <CheckCircle2 size={18} color={item.done ? "var(--green)" : "#ccc"} />
+                            <span className="font-space">{item.label}</span>
+                          </div>
+                        ))}
                       </div>
                     </div>
 
                     <p className="font-space" style={{ maxWidth: "450px", margin: "0 auto", opacity: 0.6, lineHeight: 1.6 }}>
                       By clicking publish, this mission will be deployed to the Veltrix Arena. All students will receive a priority broadcast.
                     </p>
-
-                    {error && <div className="sticker sticker-pink">{error}</div>}
                   </div>
                 )}
               </motion.div>
             </AnimatePresence>
+
+            {error && (
+              <div className="sticker sticker-pink" style={{ marginTop: "24px" }}>{error}</div>
+            )}
 
             {/* Form Actions */}
             <div style={{ 

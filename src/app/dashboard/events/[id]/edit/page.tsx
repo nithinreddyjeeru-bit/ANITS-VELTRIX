@@ -50,8 +50,25 @@ export default function EditEventPage() {
 
   const set = (k: keyof Event, v: any) => setForm((prev) => ({ ...prev, [k]: v }));
 
+  const validate = (): string | null => {
+    if (!form.title?.trim()) return "Title is required";
+    if (!form.event_date) return "Event date is required";
+    // Only enforce "not in the past" when (re-)activating the event — editing
+    // details on an already-completed/cancelled event is legitimate.
+    if (form.status !== "completed" && form.status !== "cancelled" && new Date(form.event_date) < new Date()) {
+      return "Event date can't be in the past";
+    }
+    if (!form.max_seats || Number(form.max_seats) < 1) return "Max seats must be at least 1";
+    if (form.is_team_event && (!form.team_size || Number(form.team_size) < 2)) {
+      return "Team size must be at least 2 for a team event";
+    }
+    return null;
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validationError = validate();
+    if (validationError) { setError(validationError); return; }
     setSaving(true);
     setError("");
     try {

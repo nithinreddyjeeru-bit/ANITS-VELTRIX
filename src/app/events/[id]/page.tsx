@@ -233,6 +233,9 @@ export default function EventDetailPage() {
   const isFull = regCount >= event.max_seats;
   const fillPct = Math.min((regCount / event.max_seats) * 100, 100);
   const isPast = new Date(event.event_date) < new Date();
+  const deadlinePassed = !!event.registration_deadline && new Date(event.registration_deadline) < new Date();
+  const registrationClosed = isFull || deadlinePassed || event.status === "cancelled" || event.status === "completed";
+  const closedReason = event.status === "cancelled" ? "EVENT CANCELLED" : isFull ? "ARENA FULL" : "REGISTRATION CLOSED";
   const CategoryIcon = getCategoryIcon(event.category);
 
   return (
@@ -436,6 +439,8 @@ export default function EventDetailPage() {
                 <button disabled className="btn" style={{ width: "100%", opacity: 0.5 }}>BATTLE ENDED</button>
               ) : isRegistered ? (
                 <Link href={`/events/${id}/register`} className="btn" style={{ width: "100%", background: "var(--green)", color: "black", textAlign: "center" }}>VIEW PASS →</Link>
+              ) : registrationClosed ? (
+                <button disabled className="btn" style={{ width: "100%", opacity: 0.5 }}>{closedReason}</button>
               ) : (
                 <Link href={`/events/${id}/register`} className="btn" style={{ width: "100%", background: "var(--green)", color: "black", fontSize: "1.2rem", textAlign: "center" }}>REGISTER NOW</Link>
               )}
@@ -507,6 +512,8 @@ export default function EventDetailPage() {
         </div>
         {isRegistered ? (
           <Link href={`/events/${id}/register`} className="btn" style={{ background: "var(--green)", padding: "10px 24px" }}>VIEW PASS</Link>
+        ) : isPast || registrationClosed ? (
+          <button disabled className="btn" style={{ padding: "10px 24px", opacity: 0.5 }}>{isPast ? "ENDED" : closedReason}</button>
         ) : (
           <Link href={`/events/${id}/register`} className="btn" style={{ background: "var(--green)", padding: "10px 24px" }}>REGISTER NOW</Link>
         )}

@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+// Supports both the legacy anon key and the new publishable key env names
+// (mirrors src/lib/supabase.ts, which the browser-side client also uses).
+const SUPABASE_KEY =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
 export default async function proxy(request: NextRequest) {
   const token = request.cookies.get("sb-access-token")?.value;
   const { pathname } = request.nextUrl;
@@ -12,9 +18,17 @@ export default async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL("/auth", request.url));
     }
 
+    // auth.getUser(token) validates the JWT and returns the user, but it
+    // does NOT authenticate this client's subsequent .from() queries — a
+    // plain createClient(url, key) still queries as anon otherwise. The
+    // profile lookup below needs the user's own RLS context (profiles is
+    // locked to self/admin/teammates), so the access token has to be
+    // passed as a global Authorization header for every request this
+    // client makes, not just the getUser() call.
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      SUPABASE_KEY,
+      { global: { headers: { Authorization: `Bearer ${token}` } } }
     );
 
     const { data: { user }, error } = await supabase.auth.getUser(token);
@@ -67,7 +81,8 @@ export default async function proxy(request: NextRequest) {
   if (pathname.startsWith("/auth") && token) {
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      SUPABASE_KEY,
+      { global: { headers: { Authorization: `Bearer ${token}` } } }
     );
     const { data: { user } } = await supabase.auth.getUser(token);
     if (user) {

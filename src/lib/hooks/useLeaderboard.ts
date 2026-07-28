@@ -1,48 +1,29 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import type { LeaderboardEntry } from "@/lib/types";
 
-export function useLeaderboard(limit = 50) {
+export function useLeaderboard(limit = 100) {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [myRank, setMyRank] = useState<LeaderboardEntry | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const fetch = async () => {
-      setLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-
-      const { data } = await supabase
-        .from("profiles")
-        .select("id, name, department, avatar_url, xp, level")
-        .eq("is_banned", false)
-        .order("xp", { ascending: false })
-        .limit(limit);
-
-      if (data) {
-        const ranked = data.map((p, i) => ({ ...p, rank: i + 1 }));
-        setEntries(ranked);
-        if (user) {
-          const mine = ranked.find(r => r.id === user.id);
-          setMyRank(mine || null);
-        }
-      }
+  const fetchLeaderboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      // Use SECURITY DEFINER RPC — works for both anon and authenticated users (P1-2)
+      const { data, error: err } = await supabase.rpc("get_leaderboard", { lim: limit });
+      if (err) throw err;
+      setEntries((data as LeaderboardEntry[]) || []);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
       setLoading(false);
-    };
-
-    fetch();
-
-    // Realtime: refresh when profiles XP changes
-    const channel = supabase
-      .channel("leaderboard-live")
-      .on("postgres_changes" as any, {
-        event: "UPDATE", schema: "public", table: "profiles"
-      }, () => fetch())
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel).catch(console.error); };
+    }
   }, [limit]);
 
-  return { entries, loading, myRank };
+  useEffect(() => { fetchLeaderboard(); }, [fetchLeaderboard]);
+
+  return { entries, loading, error, refetch: fetchLeaderboard };
 }

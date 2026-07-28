@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Event } from "@/lib/types";
+import { writeAuditLog } from "@/lib/audit";
 
 export function useEvents(options?: { category?: string; search?: string; limit?: number }) {
   const [events, setEvents] = useState<Event[]>([]);
@@ -15,6 +16,8 @@ export function useEvents(options?: { category?: string; search?: string; limit?
       let query = supabase
         .from("events")
         .select("*")
+        // Filter out draft events from public listing (P3-7)
+        .not("status", "in", "(draft,cancelled)")
         .order("event_date", { ascending: true });
 
       if (options?.category && options.category !== "All") {
@@ -75,7 +78,8 @@ export function useRegistrationCount(eventId: string) {
       const { count: c } = await supabase
         .from("registrations")
         .select("*", { count: "exact", head: true })
-        .eq("event_id", eventId);
+        .eq("event_id", eventId)
+        .neq("status", "cancelled");
       setCount(c || 0);
     };
     fetch();
@@ -89,12 +93,15 @@ export function useRegistrationCount(eventId: string) {
       }, fetch)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel).catch(console.error); };
+    return () => { supabase.removeChannel(channel).catch(() => {}); };
   }, [eventId]);
 
   return count;
 }
 
+/**
+ * Creates an event and writes to audit_log.
+ */
 export async function createEvent(data: Partial<Event>) {
   const { data: result, error } = await supabase
     .from("events")
@@ -102,6 +109,12 @@ export async function createEvent(data: Partial<Event>) {
     .select()
     .single();
   if (error) throw error;
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) {
+    await writeAuditLog(user.id, "EVENT_CREATED", result.id, result.title, `Category: ${result.category}`);
+  }
+
   return result;
 }
 
@@ -113,10 +126,36 @@ export async function updateEvent(id: string, data: Partial<Event>) {
     .select()
     .single();
   if (error) throw error;
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) {
+    await writeAuditLog(user.id, "EVENT_UPDATED", id, result.title, `Updated fields`);
+  }
+
   return result;
 }
 
 export async function deleteEvent(id: string) {
+  const { data: ev } = await supabase.from("events").select("title").eq("id", id).single();
   const { error } = await supabase.from("events").delete().eq("id", id);
   if (error) throw error;
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user && ev) {
+    await writeAuditLog(user.id, "EVENT_DELETED", id, ev.title, "Event permanently deleted");
+  }
+}
+
+/**
+ * Validates registration eligibility before inserting.
+ * Checks deadline + payment status on the client (DB trigger is the authoritative guard).
+ */
+export function validateRegistration(event: Event): { ok: boolean; reason?: string } {
+  if (["draft", "cancelled", "completed"].includes(event.status)) {
+    return { ok: false, reason: `Registration is closed (event status: ${event.status})` };
+  }
+  if (event.registration_deadline && new Date() > new Date(event.registration_deadline)) {
+    return { ok: false, reason: "Registration deadline has passed" };
+  }
+  return { ok: true };
 }

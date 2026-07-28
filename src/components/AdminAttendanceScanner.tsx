@@ -74,6 +74,10 @@ export function AdminAttendanceScanner({
 
             if (error) {
               if (error.code === "23505") setStatus("Already checked in");
+              else if (error.message.includes("row-level security")) setStatus("You're not authorized to scan for this event");
+              else if (error.message.includes("has not started")) setStatus("Event has not started yet");
+              else if (error.message.includes("window has closed")) setStatus("Attendance window has closed for this event");
+              else if (error.message.includes("only be marked for active")) setStatus("This event isn't active right now");
               else setStatus(error.message);
               return;
             }

@@ -206,7 +206,11 @@ export default function EventsPage() {
     setLoading(true);
     setError(null);
     try {
-      let query = supabase.from("events").select("*").order("event_date", { ascending: true });
+      let query = supabase
+        .from("events")
+        .select("*")
+        .not("status", "in", "(draft,cancelled)")
+        .order("event_date", { ascending: true });
       if (category !== "All") query = query.eq("category", category);
       if (debouncedSearch) query = query.ilike("title", `%${debouncedSearch}%`);
 

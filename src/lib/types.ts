@@ -34,6 +34,7 @@ export interface Event {
   registration_deadline?: string;
   max_seats: number;
   xp_reward: number;
+  fee: number; // 0 = free; >0 = paid (in INR paise)
   banner_url: string;
   prize_pool?: string;
   rules?: string;
@@ -56,7 +57,7 @@ export interface Registration {
   id: string;
   user_id: string;
   event_id: string;
-  status: 'pending' | 'approved' | 'paid' | 'confirmed' | 'attended' | 'certified';
+  status: 'pending' | 'approved' | 'paid' | 'confirmed' | 'attended' | 'cancelled' | 'certified';
   payment_status: 'pending' | 'paid' | 'free';
   certificate_status: 'pending' | 'generated';
   qr_token: string;
@@ -167,7 +168,6 @@ export interface TeamMember {
 export interface LeaderboardEntry {
   id: string;
   name: string;
-  email: string;
   department: string;
   avatar_url: string;
   xp: number;

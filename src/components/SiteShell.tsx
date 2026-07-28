@@ -345,12 +345,18 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
               },
               {
                 title: "COMMUNITY",
-                links: [
-                  { label: "Leaderboards", href: "/leaderboard" },
-                  { label: "Certificates", href: "/certificates" },
-                  { label: "Dashboard", href: dashHref },
-                  { label: "Notifications", href: "/notifications" },
-                ],
+                links: isLoggedIn
+                  ? [
+                      { label: "Leaderboards", href: "/leaderboard" },
+                      { label: "Certificates", href: "/certificates" },
+                      { label: "Dashboard", href: dashHref },
+                      { label: "Notifications", href: "/notifications" },
+                    ]
+                  : [
+                      { label: "Leaderboards", href: "/leaderboard" },
+                      { label: "Login", href: "/auth" },
+                      { label: "Sign Up", href: "/auth" },
+                    ],
               },
               {
                 title: "LEGAL",

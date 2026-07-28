@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { supabase } from "./supabase";
-import { ensureProfile } from "./auth";
+import { ensureProfile, setSessionCookies } from "./auth";
 import type { Profile, UserRole } from "./types";
 import { levelFromXp } from "./xp";
 
@@ -107,18 +107,6 @@ export function VeltrixProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    const setSessionCookies = (session: any) => {
-      if (typeof document !== "undefined") {
-        if (session) {
-          document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=${session.expires_in}; SameSite=Lax; Secure`;
-          document.cookie = `sb-refresh-token=${session.refresh_token}; path=/; max-age=${session.expires_in}; SameSite=Lax; Secure`;
-        } else {
-          document.cookie = "sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-          document.cookie = "sb-refresh-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-        }
-      }
-    };
-
     const init = async () => {
       try {
         const {
@@ -161,12 +149,43 @@ export function VeltrixProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadProfileForSession]);
 
+  // Watch the current user's own profile row for a mid-session ban, rather
+  // than only checking at session load — a user banned while their tab is
+  // open would otherwise keep full access until their next reload.
+  useEffect(() => {
+    if (!profile?.id) return;
+    let mounted = true;
+
+    const channel = supabase
+      .channel(`own-profile-ban-${profile.id}`)
+      .on(
+        "postgres_changes" as any,
+        { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${profile.id}` },
+        (payload: any) => {
+          if (!mounted) return;
+          if (payload.new?.is_banned) {
+            supabase.auth.signOut().then(() => {
+              if (!mounted) return;
+              setProfile(null);
+              setUser(null);
+              if (typeof window !== "undefined") {
+                window.alert("Your account has been suspended. Contact the organizers.");
+              }
+            });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      mounted = false;
+      supabase.removeChannel(channel).catch(() => {});
+    };
+  }, [profile?.id]);
+
   const signOut = async () => {
     await supabase.auth.signOut();
-    if (typeof document !== "undefined") {
-      document.cookie = "sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-      document.cookie = "sb-refresh-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    }
+    setSessionCookies(null);
     setUser(null);
     setProfile(null);
   };

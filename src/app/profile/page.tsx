@@ -26,16 +26,18 @@ export default function ProfilePage() {
       const [regs, certs, ranks] = await Promise.all([
         supabase.from("registrations").select("*", { count: "exact", head: true }).eq("user_id", user.id),
         supabase.from("certificates").select("*", { count: "exact", head: true }).eq("user_id", user.id),
-        supabase.from("profiles").select("id").eq("is_banned", false).order("xp", { ascending: false }),
+        // Via RPC (SECURITY DEFINER) since profiles RLS no longer permits
+        // reading every other user's row directly.
+        supabase.rpc("get_leaderboard", { lim: 100000 }),
       ]);
 
-      const rankList = ranks.data || [];
-      const idx = rankList.findIndex((r) => r.id === user.id);
+      const rankList = (ranks.data as { id: string; rank: number }[] | null) || [];
+      const mine = rankList.find((r) => r.id === user.id);
 
       setStats({
         events: regs.count || 0,
         certs: certs.count || 0,
-        rank: idx >= 0 ? idx + 1 : 0,
+        rank: mine ? mine.rank : 0,
       });
     };
     load();

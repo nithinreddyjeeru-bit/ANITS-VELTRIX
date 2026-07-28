@@ -113,11 +113,12 @@ export default function StudentDashboard() {
         }
       }
 
-      // Rank calculation
-      const { data: leaderboard } = await supabase.from("profiles").select("id, xp").order("xp", { ascending: false });
+      // Rank calculation — via RPC (SECURITY DEFINER) since profiles RLS no
+      // longer permits reading every other user's row directly.
+      const { data: leaderboard } = await supabase.rpc("get_leaderboard", { lim: 100000 });
       if (leaderboard) {
-        const idx = leaderboard.findIndex(p => p.id === user.id);
-        setMyRank(idx >= 0 ? idx + 1 : null);
+        const mine = (leaderboard as { id: string; rank: number }[]).find(p => p.id === user.id);
+        setMyRank(mine ? mine.rank : null);
       }
     } catch (err) {
       console.error("Dashboard Init Error:", err);

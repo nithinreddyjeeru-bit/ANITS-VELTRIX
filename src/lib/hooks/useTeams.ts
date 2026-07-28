@@ -27,7 +27,7 @@ export function useEventTeams(eventId: string) {
 
     const teamIds = (teamRows || []).map((t) => t.id);
 
-    // Single batched query for all members across these teams (no N+1 loop).
+    // Single batched query for all members — no N+1 loop
     const { data: allMembers } = teamIds.length
       ? await supabase
           .from("team_members")
@@ -68,17 +68,25 @@ export function useEventTeams(eventId: string) {
       .single();
     if (!reg) throw new Error("Register for this event before creating a squad");
 
-    const { data: team, error } = await supabase
-      .from("teams")
-      .insert({
-        name: name.trim(),
-        event_id: eventId,
-        leader_id: user.id,
-        max_size: maxSize,
-      })
-      .select()
-      .single();
-    if (error) throw error;
+    // invite_code is DB-generated (random 6-char hex) and unique — retry a
+    // couple of times on the rare collision, since a fresh insert attempt
+    // draws a new random default rather than reusing the failed one.
+    let team: Team | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data, error } = await supabase
+        .from("teams")
+        .insert({
+          name: name.trim(),
+          event_id: eventId,
+          leader_id: user.id,
+          max_size: maxSize,
+        })
+        .select()
+        .single();
+      if (!error) { team = data; break; }
+      if (error.code !== "23505" || attempt === 2) throw error;
+    }
+    if (!team) throw new Error("Could not create squad — please try again");
 
     await supabase.from("team_members").insert({
       team_id: team.id,
@@ -134,16 +142,78 @@ export function useEventTeams(eventId: string) {
     await fetchTeams();
   };
 
+  /**
+   * Join a team by invite code.
+   * Resolves the invite_code → team UUID, then delegates to joinTeam().
+   */
+  const joinByInviteCode = async (inviteCode: string) => {
+    const { data: team, error } = await supabase
+      .from("teams")
+      .select("id, max_size")
+      .eq("event_id", eventId)
+      .eq("invite_code", inviteCode.trim().toUpperCase())
+      .maybeSingle();
+
+    if (error || !team) throw new Error("Invalid invite code");
+    await joinTeam(team.id);
+  };
+
+  /**
+   * Leave a team.
+   * If the leaving user IS the leader:
+   *   - Promotes the oldest non-leader member to leader, OR
+   *   - Dissolves the entire team (deletes all members + team row) if no other members.
+   */
   const leaveTeam = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user || !myTeam) return;
 
-    await supabase
-      .from("team_members")
-      .delete()
-      .eq("team_id", myTeam.id)
-      .eq("user_id", user.id);
+    const isLeader = myTeam.leader_id === user.id;
 
+    if (isLeader) {
+      const otherMembers = myTeam.members.filter((m) => m.user_id !== user.id);
+
+      if (otherMembers.length === 0) {
+        // No other members — dissolve the team entirely
+        await supabase.from("team_members").delete().eq("team_id", myTeam.id);
+        await supabase.from("teams").delete().eq("id", myTeam.id);
+      } else {
+        // Promote the first other member to leader.
+        // Order matters under RLS: "team_members_leader_update" only lets
+        // the CURRENT team leader (teams.leader_id = auth.uid()) update
+        // member rows. So promote the new leader's team_members role
+        // first, while the outgoing leader still satisfies that check —
+        // only then hand off teams.leader_id itself.
+        const newLeader = otherMembers[0];
+
+        await supabase
+          .from("team_members")
+          .update({ role: "leader" })
+          .eq("team_id", myTeam.id)
+          .eq("user_id", newLeader.user_id);
+
+        await supabase
+          .from("teams")
+          .update({ leader_id: newLeader.user_id })
+          .eq("id", myTeam.id);
+
+        // Remove the outgoing leader's membership.
+        await supabase
+          .from("team_members")
+          .delete()
+          .eq("team_id", myTeam.id)
+          .eq("user_id", user.id);
+      }
+    } else {
+      // Regular member — just remove their row
+      await supabase
+        .from("team_members")
+        .delete()
+        .eq("team_id", myTeam.id)
+        .eq("user_id", user.id);
+    }
+
+    // Clear team link on registration
     await supabase
       .from("registrations")
       .update({ team_id: null })
@@ -153,5 +223,5 @@ export function useEventTeams(eventId: string) {
     await fetchTeams();
   };
 
-  return { teams, myTeam, loading, createTeam, joinTeam, leaveTeam, refetch: fetchTeams };
+  return { teams, myTeam, loading, createTeam, joinTeam, joinByInviteCode, leaveTeam, refetch: fetchTeams };
 }

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { dashboardPathForRole } from "@/lib/auth-redirect";
-import { ensureProfile } from "@/lib/auth";
+import { ensureProfile, setSessionCookies } from "@/lib/auth";
 import { motion } from "framer-motion";
 
 export function AuthWorkflow() {
@@ -28,12 +28,21 @@ export function AuthWorkflow() {
     setLoading(true);
     setMessage("");
 
+    try {
+      await runAuth();
+    } catch (err: unknown) {
+      setMessage(`Error: ${err instanceof Error ? err.message : "Something went wrong. Please try again."}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runAuth = async () => {
     if (mode === "reset") {
       const { error } = await supabase.auth.resetPasswordForEmail(formData.email, {
         redirectTo: `${window.location.origin}/auth/reset`,
       });
       setMessage(error ? `Error: ${error.message}` : "Check your email for the reset link.");
-      setLoading(false);
       return;
     }
 
@@ -46,7 +55,6 @@ export function AuthWorkflow() {
 
       if (!email.endsWith("@anits.edu.in")) {
         setMessage("Error: Please register with a valid ANITS campus email address (@anits.edu.in).");
-        setLoading(false);
         return;
       }
 
@@ -54,6 +62,7 @@ export function AuthWorkflow() {
         email,
         password: formData.password,
         options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
           data: {
             full_name: name,
             registration_no,
@@ -71,6 +80,11 @@ export function AuthWorkflow() {
         if (!data.session) {
           setMessage("Verification email has been sent! Please check your campus email inbox to verify your account.");
         } else {
+          // Set the cookie proxy.ts checks BEFORE navigating — VeltrixProvider's
+          // own onAuthStateChange listener also sets it, but that's a separate
+          // effect that isn't guaranteed to have run yet by the time router.replace
+          // fires, which races proxy.ts and can bounce straight back to /auth.
+          setSessionCookies(data.session);
           const profile = await ensureProfile(data.user, {
             name,
             email,
@@ -93,7 +107,6 @@ export function AuthWorkflow() {
 
       if (rpcError || !email) {
         setMessage("Error: Registration number not found.");
-        setLoading(false);
         return;
       }
 
@@ -109,13 +122,13 @@ export function AuthWorkflow() {
         if (profile.is_banned) {
           await supabase.auth.signOut();
           setMessage("Error: Your account has been suspended. Contact the organizers.");
-          setLoading(false);
           return;
         }
+        // See the comment on the signup branch above — must happen before router.replace.
+        setSessionCookies(data.session);
         router.replace(dashboardPathForRole(profile.role));
       }
     }
-    setLoading(false);
   };
 
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useEventTeams } from "@/lib/hooks/useTeams";
+import { useToast } from "@/components/Toast";
 
 export function TeamPortal({
   eventId,
@@ -13,6 +14,7 @@ export function TeamPortal({
   isRegistered: boolean;
 }) {
   const { teams, myTeam, loading, createTeam, joinTeam, leaveTeam } = useEventTeams(eventId);
+  const toaster = useToast();
   const [squadName, setSquadName] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -67,7 +69,15 @@ export function TeamPortal({
             className="btn btn-pink"
             style={{ marginTop: "16px", width: "100%", justifyContent: "center" }}
             disabled={busy}
-            onClick={() => run(leaveTeam)}
+            onClick={async () => {
+              const ok = await toaster.confirm({
+                title: "LEAVE SQUAD?",
+                body: `If you're the squad leader, leadership hands off to another member automatically — or the squad is dissolved if you're the last one in "${myTeam.name}".`,
+                confirmLabel: "LEAVE",
+                danger: true,
+              });
+              if (ok) run(leaveTeam);
+            }}
           >
             LEAVE SQUAD
           </button>

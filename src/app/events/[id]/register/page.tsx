@@ -144,10 +144,13 @@ export default function RegisterPage() {
   async function fetchActiveTeams() {
     try {
       setSearchingTeams(true);
-      // Fetch teams
+      // Fetch teams (no embedded profile join — profiles RLS only allows
+      // reading a team leader's row to that team's own members, not to
+      // everyone browsing teams to join. Names are fetched separately
+      // below via the public-safe get_public_names RPC.)
       const { data: teamsData, error: teamsErr } = await supabase
         .from("teams")
-        .select("*, leader:profiles(name)")
+        .select("*")
         .eq("event_id", id);
 
       if (teamsErr) throw teamsErr;
@@ -155,14 +158,21 @@ export default function RegisterPage() {
       // Fetch all member counts for each team
       const { data: membersData, error: memErr } = await supabase
         .from("team_members")
-        .select("team_id, status")
+        .select("team_id, user_id, status")
         .eq("status", "approved");
 
       if (memErr) throw memErr;
 
+      const leaderIds: string[] = (teamsData || []).map(t => t.leader_id).filter(Boolean);
+      const { data: leaderNamesRaw } = await supabase.rpc("get_public_names", { user_ids: leaderIds });
+      const leaderNames = (leaderNamesRaw || []) as { id: string; name: string }[];
+      const nameById = new Map<string, string>(leaderNames.map((p) => [p.id, p.name]));
+
       const formatted: ActiveTeamDisplay[] = (teamsData || []).map(t => {
+        // matchingMembers already includes the leader's own approved
+        // team_members row, so it's the full head count on its own.
         const matchingMembers = (membersData || []).filter(m => m.team_id === t.id);
-        
+
         // Add a random required skill helper for comic lobby style
         const skillsPool = ["UI Designer", "React Coder", "Rust Specialist", "Pitch deck creator", "Backend dev"];
         const randomSkill = skillsPool[Math.floor(Math.abs(t.name.charCodeAt(0)) % skillsPool.length)];
@@ -170,8 +180,8 @@ export default function RegisterPage() {
         return {
           id: t.id,
           name: t.name,
-          leader_name: t.leader?.name || "Anonymous",
-          member_count: matchingMembers.length + 1, // Include leader
+          leader_name: nameById.get(t.leader_id) || "Anonymous",
+          member_count: matchingMembers.length,
           max_size: t.max_size,
           invite_code: t.invite_code || "",
           skills_needed: randomSkill
@@ -278,8 +288,6 @@ export default function RegisterPage() {
     setError("");
 
     try {
-      const inviteCode = createInviteCode();
-
       // Update leader profile details in Supabase
       const { error: profileErr } = await supabase
         .from("profiles")
@@ -293,21 +301,28 @@ export default function RegisterPage() {
 
       if (profileErr) throw profileErr;
 
-      // 1. Create team
-      const { data: teamData, error: teamErr } = await supabase
-        .from("teams")
-        .insert({
-          name: teamName.trim(),
-          event_id: id,
-          leader_id: userId,
-          max_size: teamSize,
-          invite_code: inviteCode,
-          status: "confirmed"
-        })
-        .select("id")
-        .single();
-
-      if (teamErr) throw teamErr;
+      // 1. Create team — retry with a freshly generated invite code on the
+      // rare collision instead of surfacing a raw duplicate-key error.
+      let inviteCode = createInviteCode();
+      let teamData: { id: string } | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data, error: teamErr } = await supabase
+          .from("teams")
+          .insert({
+            name: teamName.trim(),
+            event_id: id,
+            leader_id: userId,
+            max_size: teamSize,
+            invite_code: inviteCode,
+            status: "confirmed"
+          })
+          .select("id")
+          .single();
+        if (!teamErr) { teamData = data; break; }
+        if (teamErr.code !== "23505" || attempt === 2) throw teamErr;
+        inviteCode = createInviteCode();
+      }
+      if (!teamData) throw new Error("Could not create squad — please try again");
 
       // 2. Add Team Lead as members
       const { error: memErr } = await supabase
@@ -421,6 +436,30 @@ export default function RegisterPage() {
         animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1 }}>
         INITIALIZING ARENA...
       </motion.div>
+    </div>
+  );
+
+  // Block entry into the multi-step form up front instead of letting users
+  // fill the whole thing out only to be rejected by the DB trigger at the
+  // final insert. Skip this check once they already have a pass (flow was
+  // set to "success" by the existing-registration check in init()).
+  const registrationBlocked = event && flow !== "success" && (
+    event.status === "draft" || event.status === "cancelled" || event.status === "completed" ||
+    (!!event.registration_deadline && new Date(event.registration_deadline) < new Date())
+  );
+
+  if (registrationBlocked && event) return (
+    <div style={{ padding: "80px 20px", textAlign: "center", maxWidth: "500px", margin: "0 auto" }}>
+      <h1 className="font-bangers" style={{ fontSize: "2.5rem" }}>REGISTRATION CLOSED</h1>
+      <p className="font-space" style={{ opacity: 0.7, marginTop: "12px" }}>
+        {event.status === "cancelled" ? "This event has been cancelled."
+          : event.status === "draft" ? "This event isn't open for registration yet."
+          : event.status === "completed" ? "This event has already concluded."
+          : "The registration deadline for this event has passed."}
+      </p>
+      <Link href={`/events/${id}`} className="btn btn-black font-bebas" style={{ marginTop: "24px", display: "inline-flex" }}>
+        <ArrowLeft size={16} /> BACK TO EVENT
+      </Link>
     </div>
   );
 

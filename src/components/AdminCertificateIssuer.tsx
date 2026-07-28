@@ -59,7 +59,12 @@ export function AdminCertificateIssuer({ eventOwnerId }: { eventOwnerId?: string
       setTitle("");
       setFile(null);
     } catch (err: unknown) {
-      setMsg(err instanceof Error ? err.message : "Failed to issue certificate");
+      const raw = err instanceof Error ? err.message : "";
+      setMsg(
+        raw.includes("duplicate key") || raw.includes("certificates_user_id_event_id_key")
+          ? "This student already has a certificate for this event."
+          : raw || "Failed to issue certificate"
+      );
     } finally {
       setBusy(false);
     }

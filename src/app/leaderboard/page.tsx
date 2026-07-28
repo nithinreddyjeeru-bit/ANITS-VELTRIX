@@ -1,12 +1,20 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLeaderboard } from "@/lib/hooks/useLeaderboard";
+import { supabase } from "@/lib/supabase";
 import { Trophy, Medal, Star, Zap } from "lucide-react";
 
 export default function LeaderboardPage() {
-  const { entries, loading, myRank } = useLeaderboard(100);
+  const { entries, loading } = useLeaderboard(100);
   const [filter, setFilter] = useState("all");
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => setUserId(user?.id ?? null));
+  }, []);
+
+  const myRank = userId ? entries.find(e => e.id === userId) ?? null : null;
 
   const filteredEntries = filter === "all" ? entries : entries.filter(e => e.department.toLowerCase() === filter.toLowerCase());
 

@@ -1,6 +1,32 @@
-import type { User } from "@supabase/supabase-js";
+import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import type { Profile, UserRole } from "@/lib/types";
+
+const REFRESH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days — refresh tokens outlive the access token by far
+
+/**
+ * Sets (or clears) the sb-access-token/sb-refresh-token cookies that
+ * proxy.ts reads for server-side route protection.
+ *
+ * Callers that redirect to a protected route right after establishing a
+ * session (signup, login, email-confirmation callback) MUST call this
+ * synchronously before navigating — VeltrixProvider's onAuthStateChange
+ * listener also does this, but it's a separate effect that isn't
+ * guaranteed to have run yet by the time a same-tick router.replace()
+ * fires, so relying on it alone races proxy.ts and can bounce a freshly
+ * authenticated user straight back to /auth.
+ */
+export function setSessionCookies(session: Session | null) {
+  if (typeof document === "undefined") return;
+  if (session) {
+    const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=${session.expires_in}; SameSite=Lax${secureAttr}`;
+    document.cookie = `sb-refresh-token=${session.refresh_token}; path=/; max-age=${REFRESH_COOKIE_MAX_AGE}; SameSite=Lax${secureAttr}`;
+  } else {
+    document.cookie = "sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    document.cookie = "sb-refresh-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+  }
+}
 
 export type ProfileInput = {
   name?: string;
