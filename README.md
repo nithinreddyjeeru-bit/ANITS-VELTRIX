@@ -1,81 +1,39 @@
-# ANITS VELTRIX — The Digital Operating System for College Life
+# ANITS VELTRIX
 
-ANITS Veltrix is not just an “events website”. It is a complete **digital campus ecosystem** built to solve the real-world problems students face during college events and professional development.
+ANITS VELTRIX is a campus events platform. Students can discover events, form teams and track certificates. Club coordinators can manage registrations and check attendance with QR codes.
 
----
+## Run locally
 
-## 🎯 The Vision
-Most college environments suffer from scattered information, disconnected clubs, and lost achievements. ANITS Veltrix centralizes everything into one **futuristic platform** where students can discover, register, achieve, and interact.
+Use Node.js 24, npm and an empty Supabase development project. Keep student records and production credentials out of local fixtures.
 
-**Think of it as:** *“LinkedIn + Discord + Devfolio for colleges”*
+1. Clone the repository and install the locked dependencies.
 
----
+   ```sh
+   git clone https://github.com/nithinreddyjeeru-bit/ANITS-VELTRIX.git
+   cd ANITS-VELTRIX
+   npm ci
+   ```
 
-## 🛠️ Problems We Solve
+2. In the new project's SQL Editor, run [full-schema.sql](supabase/full-schema.sql) once from top to bottom. It includes the older patches. Skip the other SQL files for a fresh install.
+3. In Supabase Storage, set the recommended upload limits for avatars (2 MB), banners (5 MB) and certificates (10 MB). Restrict uploads to images for avatars and banners, and images or PDFs for certificates.
+4. Copy [.env.example](.env.example) to `.env.local`. Fill in the project URL and publishable key from the same Supabase project. These values reach the browser. Never use a secret or service role key here.
+5. Run `npm run dev` and open [localhost:3000](http://localhost:3000). Verify the home page loads and try browsing events. A fresh database may have no events yet.
 
-| Problem | Solution |
-| :--- | :--- |
-| Random event announcements | **Centralized Event Hub** |
-| Google form registrations | **Smooth In-App Registration** |
-| No event tracking | **Personal Student Dashboard** |
-| Lost certificates | **Digital Certificate Vault** |
-| Clubs working in silos | **Unified Club Ecosystem** |
-| No student recognition | **XP + Leaderboard System** |
-| Hard team formation | **Integrated Team Building** |
-| Low campus engagement | **Gamified Experience** |
+Signup requires an `@anits.edu.in` address. Use an authorized test account for signed-in checks. If the client reports an invalid URL or key, check for empty values and restart the dev server after editing the environment file.
 
----
+## Project map
 
-## ✨ Core Features
+| Location | What to look for |
+| --- | --- |
+| [src/app](src/app) | Next.js App Router pages and layouts |
+| [src/lib](src/lib) | Supabase client, authentication, user roles and XP rules |
+| [src/proxy.ts](src/proxy.ts) | Request handling and route access checks |
+| [supabase](supabase) | Database definitions and historical patches |
 
-### 1. 🎉 Event Management System
-*   **Discovery**: Browse tech fests, workshops, cultural events, and tournaments.
-*   **Registration**: Instant signup, squad joining, and schedule viewing.
-*   **Reminders**: Stay updated with real-time notifications.
+## Contributing
 
-### 2. 🧑‍🤝‍🧑 Club Ecosystem
-*   **Club Profiles**: Every club gets a dedicated page for announcements and recruitment.
-*   **Follow & Join**: Students can easily connect with their favorite interest groups.
+See the [contributor guide](CONTRIBUTING.md) for checks and pull request guidance. Read [SECURITY.md](SECURITY.md) before reporting a vulnerability.
 
-### 3. 🏆 Gamification System
-*   **XP & Ranks**: Earn points for participation and achievements.
-*   **Leaderboards**: Compete across categories like Coding, Cultural, Sports, and Gaming.
-*   **Badges**: Unlock exclusive digital badges for milestones.
+## Roadmap
 
-### 4. 📜 Digital Certificate Vault
-*   **Auto-Generation**: Admins can issue verified certificates instantly.
-*   **Verified Sharing**: Download and showcase achievements on LinkedIn or portfolios.
-
-### 5. ⚡ Advanced Tools
-*   **QR Attendance**: Instant check-ins at physical event venues.
-*   **Team Formation**: Invite friends and assign roles for hackathons.
-*   **Admin Dashboard**: Powerful analytics and management tools for coordinators.
-
----
-
-## 🚀 Future Roadmap
-- [ ] **AI Recommendations**: Suggest events based on student interests.
-- [ ] **Campus Chat System**: Real-time community interaction.
-- [ ] **Internship Board**: Connect students with career opportunities.
-- [ ] **Skill Profiles**: Visualizing student growth over time.
-
----
-
-## 💻 Tech Stack
-- **Framework**: Next.js (App Router)
-- **Styling**: Tailwind CSS + Custom Design System
-- **Animation**: Framer Motion / GSAP
-- **State**: React Hooks / Server Actions
-
----
-
-## 🚦 Getting Started
-
-First, run the development server:
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) to enter the universe.
-
+Ideas for future contributions include event recommendations, campus chat, internships and student skill profiles. Open an issue to discuss scope before implementation.
